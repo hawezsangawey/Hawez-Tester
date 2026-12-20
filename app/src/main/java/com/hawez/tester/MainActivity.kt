@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
@@ -55,7 +54,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(28, 24, 28, 24)
         }
 
-        // 1. پلەیەر (16:9)
+        // 1. Player (16:9)
         val playerFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 520
@@ -89,13 +88,13 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#FFE066"))
             textSize = 14f
             setPadding(0, 14, 0, 10)
-            text = "لینک بنووسە یان دەقی M3U دابنێ — دەستبەجێ پەخش دەبێت و دەچێتە ناو Playlist"
+            text = "Enter URL or M3U text — auto-plays & adds to Playlist"
         }
         root.addView(statusText)
 
-        // 2. خانەی لینک
+        // 2. URL input
         urlInput = EditText(this).apply {
-            hint = "https://... (m3u8 / ts / mpd) یان #EXTM3U"
+            hint = "https://... (m3u8 / ts / mpd) or #EXTM3U"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 15f
@@ -103,12 +102,17 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(urlInput)
 
-        // 3. DRM (بە کورتکراوەیی)
+        // 3. DRM options
         drmType = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("بێ DRM", "ClearKey (kid:key)", "ClearKey License URL", "Widevine License URL")
+                listOf(
+                    "No DRM",
+                    "ClearKey (kid:key)",
+                    "ClearKey License URL",
+                    "Widevine License URL"
+                )
             )
         }
         root.addView(drmType)
@@ -122,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(drmKeyInput)
 
         licInput = EditText(this).apply {
-            hint = "License URL (بۆ Widevine / ClearKey)"
+            hint = "License URL (Widevine / ClearKey)"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 14f
@@ -130,9 +134,9 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(licInput)
 
-        // 4. دوگمەی پەخش + زیادکردن
+        // 4. Play & Add button
         val playBtn = Button(this).apply {
-            text = "▶ پەخش و زیادکردن بۆ Playlist"
+            text = "▶ Play & Add to Playlist"
             textSize = 15f
             setTextColor(Color.parseColor("#111111"))
             setBackgroundColor(Color.parseColor("#FFE066"))
@@ -145,9 +149,9 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, 12, 0, 12) })
 
-        // 5. لیستی Playlist
+        // 5. Playlist
         val listTitle = TextView(this).apply {
-            text = "Playlist (کلیک بکە بۆ پەخش، × بۆ سڕینەوە)"
+            text = "Playlist (tap to play, ✕ to remove)"
             setTextColor(Color.parseColor("#9FB3C8"))
             textSize = 14f
             setPadding(0, 4, 0, 8)
@@ -167,7 +171,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(listBox)
         root.addView(scroll)
 
-        // 6. دوگمەکانی خوارەوە (Download + Clear)
+        // 6. Bottom buttons (Download + Clear)
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 12, 0, 0)
@@ -182,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         bottomRow.addView(downloadBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f))
 
         val clearBtn = Button(this).apply {
-            text = "پاککردنەوە"
+            text = "Clear"
             textSize = 14f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#8E2A2A"))
@@ -190,7 +194,7 @@ class MainActivity : AppCompatActivity() {
                 items.clear()
                 saveItems()
                 renderList()
-                statusText.text = "Playlist پاککرایەوە"
+                statusText.text = "Playlist cleared"
             }
         }
         bottomRow.addView(clearBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -200,7 +204,7 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(root)
 
-        // 7. ExoPlayer
+        // 7. ExoPlayer setup
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("Mozilla/5.0")
@@ -222,21 +226,21 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_BUFFERING -> statusText.text = "چاوەڕوانی پەخش..."
+                    Player.STATE_BUFFERING -> statusText.text = "Buffering..."
                     Player.STATE_READY -> {
                         val vf = player.videoFormat
                         val w = vf?.width ?: 0
                         val h = vf?.height ?: 0
                         if (w > 0 && h > 0) updateResolution("${w}x${h}")
                         else updateResolution("Audio / TS")
-                        statusText.text = "پەخش دەکرێت ✅"
+                        statusText.text = "Playing ✅"
                     }
-                    Player.STATE_ENDED -> statusText.text = "کۆتایی هات"
+                    Player.STATE_ENDED -> statusText.text = "Ended"
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                statusText.text = "هەڵە ❌: ${error.errorCodeName}"
+                statusText.text = "Error ❌: ${error.errorCodeName}"
             }
         })
 
@@ -246,24 +250,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleInput(raw: String) {
         if (raw.isEmpty()) {
-            statusText.text = "تکایە لینکێک بنووسە یان دەقی M3U دابنێ"
+            statusText.text = "Please enter a URL or M3U text"
             return
         }
         if (raw.startsWith("#EXTM3U", true)) {
             val links = raw.lines().map { it.trim() }.filter { it.startsWith("http", true) }
             if (links.isEmpty()) {
-                statusText.text = "هیچ لینکێک لە M3U دا نەدۆزرایەوە"
+                statusText.text = "No links found in M3U"
                 return
             }
             links.forEach { addUrl(it) }
             playUrl(links.first())
             urlInput.setText("")
-            statusText.text = "${links.size} لینک زیادکرا بۆ Playlist"
+            statusText.text = "${links.size} links added to Playlist"
         } else if (raw.startsWith("http", true)) {
             addUrl(raw)
             playUrl(raw)
         } else {
-            statusText.text = "لینکەکە دەبێت بە http یان #EXTM3U دەست پێبکات"
+            statusText.text = "Invalid URL (must start with http or #EXTM3U)"
         }
     }
 
@@ -279,7 +283,7 @@ class MainActivity : AppCompatActivity() {
         currentUrl = url
         urlInput.setText(url)
         updateResolution("—")
-        statusText.text = "چاوەڕوانی پەخش..."
+        statusText.text = "Waiting for stream..."
 
         val mime = when {
             url.contains(".m3u8", true) -> MimeTypes.APPLICATION_M3U8
@@ -331,7 +335,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (e: Exception) {
-            statusText.text = "هەڵەی DRM: ${e.message}"
+            statusText.text = "DRM Error: ${e.message}"
             return
         }
 
@@ -343,9 +347,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateResolution(res: String) {
         resBadge.text = res
         val u = currentUrl ?: return
-        val it = items.firstOrNull { it.url == u } ?: return
-        if (it.res != res) {
-            it.res = res
+        val item = items.firstOrNull { it.url == u } ?: return
+        if (item.res != res) {
+            item.res = res
             saveItems()
             renderList()
         }
@@ -355,7 +359,7 @@ class MainActivity : AppCompatActivity() {
         listBox.removeAllViews()
         if (items.isEmpty()) {
             val tv = TextView(this).apply {
-                text = "Playlist بەتاڵە"
+                text = "Playlist is empty"
                 setTextColor(Color.GRAY)
                 textSize = 14f
                 gravity = Gravity.CENTER
@@ -369,7 +373,10 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(8, 12, 8, 12)
-                setBackgroundColor(if (item.url == currentUrl) Color.parseColor("#1B334D") else Color.parseColor("#162230"))
+                setBackgroundColor(
+                    if (item.url == currentUrl) Color.parseColor("#1B334D")
+                    else Color.parseColor("#162230")
+                )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { setMargins(0, 0, 0, 8) }
@@ -432,16 +439,10 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    // دابەزاندنی Playlist وەک فایلی .m3u بۆ مۆبایل
     private fun exportPlaylist() {
         if (items.isEmpty()) {
-            statusText.text = "Playlist بەتاڵە"
+            statusText.text = "Playlist is empty"
             return
-        }
-        val sb = StringBuilder("#EXTM3U\n")
-        items.forEachIndexed { i, it ->
-            sb.append("#EXTINF:-1 tvg-id=\"ch${i + 1}\" tvg-name=\"Channel ${i + 1}\",Channel ${i + 1}\n")
-            sb.append(it.url).append("\n")
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -465,9 +466,9 @@ class MainActivity : AppCompatActivity() {
                 contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(sb.toString().toByteArray())
                 }
-                statusText.text = "Playlist بە سەرکەوتوویی دابەزێندرا ✅"
+                statusText.text = "Playlist downloaded successfully ✅"
             } catch (e: Exception) {
-                statusText.text = "هەڵە لە دابەزاندن: ${e.message}"
+                statusText.text = "Download error: ${e.message}"
             }
         }
     }
