@@ -1,8 +1,12 @@
 package com.hawez.tester
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -37,12 +41,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var drmType: Spinner
     private lateinit var drmKeyInput: EditText
     private lateinit var licInput: EditText
+    private lateinit var resolveInfo: TextView
     private lateinit var listBox: LinearLayout
 
     private data class Item(val url: String, var res: String = "—")
 
     private val items = mutableListOf<Item>()
     private var currentUrl: String? = null
+    private var lastResolved: LinkResolver.Result? = null
     private val prefs by lazy { getSharedPreferences("tester_prefs", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,13 +57,13 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B1220"))
-            setPadding(28, 24, 28, 24)
+            setPadding(24, 20, 24, 20)
         }
 
-        // 1. Player Area
+        // 1. Player Area (16:9)
         val playerFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 520
+                ViewGroup.LayoutParams.MATCH_PARENT, 500
             )
             setBackgroundColor(Color.BLACK)
         }
@@ -69,51 +75,90 @@ class MainActivity : AppCompatActivity() {
         }
         playerFrame.addView(playerView)
 
-        // H Logo Watermark (top-left)
-        val hWatermark = ImageView(this).apply {
-            setImageResource(R.drawable.hawez_h)
-            alpha = 0.88f
-            layoutParams = FrameLayout.LayoutParams(72, 72, Gravity.TOP or Gravity.START).apply {
-                setMargins(14, 14, 14, 14)
-            }
-        }
-        playerFrame.addView(hWatermark)
-
-        // Resolution Badge (top-right)
         resBadge = TextView(this).apply {
             text = "—"
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 13f
             setBackgroundColor(Color.parseColor("#CC000000"))
-            setPadding(18, 8, 18, 8)
+            setPadding(16, 6, 16, 6)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END
-            ).apply { setMargins(12, 12, 12, 12) }
+            ).apply { setMargins(10, 10, 10, 10) }
         }
         playerFrame.addView(resBadge)
         root.addView(playerFrame)
 
         statusText = TextView(this).apply {
             setTextColor(Color.parseColor("#FFE066"))
-            textSize = 14f
-            setPadding(0, 14, 0, 10)
-            text = "Enter URL or M3U text — auto-plays & adds to Playlist"
+            textSize = 13f
+            setPadding(0, 12, 0, 8)
+            text = "Enter URL or M3U text — or Resolve 302 to get Static Base"
         }
         root.addView(statusText)
 
         // 2. URL Input
         urlInput = EditText(this).apply {
-            hint = "https://... (m3u8 / ts / mpd) or #EXTM3U"
+            hint = "https://... (m3u8 / mpd / ts / token URL)"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         root.addView(urlInput)
 
-        // 3. DRM Options
+        // 3. Resolve Button + Copy Static Base
+        val resolveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 8, 0, 8)
+        }
+        val resolveBtn = Button(this).apply {
+            text = "🔗 Resolve (302 / Token)"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0F766E"))
+            setOnClickListener { resolveCurrentUrl() }
+        }
+        resolveRow.addView(resolveBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+
+        val copyBaseBtn = Button(this).apply {
+            text = "📋 Copy Static"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#1E6BD6"))
+            setOnClickListener {
+                val res = lastResolved
+                if (res != null) {
+                    copyToClipboard(res.staticBase)
+                } else {
+                    val input = urlInput.text.toString().trim()
+                    if (input.isNotEmpty()) {
+                        copyToClipboard(LinkResolver.buildStaticBase(input))
+                    }
+                }
+            }
+        }
+        resolveRow.addView(copyBaseBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            setMargins(8, 0, 0, 0)
+        })
+        root.addView(resolveRow)
+
+        // Resolved Info Box
+        resolveInfo = TextView(this).apply {
+            text = "No resolved info yet"
+            setTextColor(Color.parseColor("#9FB3C8"))
+            textSize = 11f
+            setBackgroundColor(Color.parseColor("#122033"))
+            setPadding(12, 8, 12, 8)
+            setOnClickListener { copyToClipboard(urlInput.text.toString()) }
+        }
+        root.addView(resolveInfo, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 0, 0, 10) })
+
+        // 4. DRM Options
         drmType = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
@@ -129,10 +174,10 @@ class MainActivity : AppCompatActivity() {
         root.addView(drmType)
 
         drmKeyInput = EditText(this).apply {
-            hint = "ClearKey: kid:key (hex)"
+            hint = "ClearKey: kid:key (32 hex each)"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 13f
         }
         root.addView(drmKeyInput)
 
@@ -140,15 +185,16 @@ class MainActivity : AppCompatActivity() {
             hint = "License URL (Widevine / ClearKey)"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 13f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         root.addView(licInput)
 
-        // 4. Play & Add Button
+        // 5. Play & Add Button
         val playBtn = Button(this).apply {
             text = "▶ Play & Add to Playlist"
-            textSize = 15f
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#111111"))
             setBackgroundColor(Color.parseColor("#FFE066"))
             setOnClickListener {
@@ -158,14 +204,14 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(playBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, 12, 0, 12) })
+        ).apply { setMargins(0, 10, 0, 10) })
 
-        // 5. Playlist Title
+        // 6. Playlist
         val listTitle = TextView(this).apply {
             text = "Playlist (tap to play, ✕ to remove)"
             setTextColor(Color.parseColor("#9FB3C8"))
-            textSize = 14f
-            setPadding(0, 4, 0, 8)
+            textSize = 13f
+            setPadding(0, 4, 0, 6)
         }
         root.addView(listTitle)
 
@@ -177,28 +223,27 @@ class MainActivity : AppCompatActivity() {
         }
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
+            setPadding(14, 10, 14, 10)
         }
         scroll.addView(listBox)
         root.addView(scroll)
 
-        // 6. Bottom Buttons
+        // 7. Bottom Actions
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 12, 0, 0)
+            setPadding(0, 10, 0, 0)
         }
-        val downloadBtn = Button(this).apply {
+        bottomRow.addView(Button(this).apply {
             text = "⬇ Download Playlist (.m3u)"
-            textSize = 14f
+            textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#1E6BD6"))
             setOnClickListener { exportPlaylist() }
-        }
-        bottomRow.addView(downloadBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f))
 
-        val clearBtn = Button(this).apply {
+        bottomRow.addView(Button(this).apply {
             text = "Clear"
-            textSize = 14f
+            textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#8E2A2A"))
             setOnClickListener {
@@ -207,15 +252,14 @@ class MainActivity : AppCompatActivity() {
                 renderList()
                 statusText.text = "Playlist cleared"
             }
-        }
-        bottomRow.addView(clearBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             setMargins(10, 0, 0, 0)
         })
         root.addView(bottomRow)
 
         setContentView(root)
 
-        // 7. ExoPlayer Setup
+        // 8. ExoPlayer
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("Mozilla/5.0")
@@ -257,6 +301,35 @@ class MainActivity : AppCompatActivity() {
 
         loadItems()
         renderList()
+    }
+
+    private fun resolveCurrentUrl() {
+        val raw = urlInput.text.toString().trim()
+        if (raw.isEmpty() || (!raw.startsWith("http", true) && !raw.startsWith("#EXTM3U", true))) {
+            statusText.text = "Enter a valid http(s) URL first"
+            return
+        }
+        if (raw.startsWith("#EXTM3U", true)) {
+            statusText.text = "Paste a single URL to resolve"
+            return
+        }
+        statusText.text = "Resolving redirects & token..."
+        resolveInfo.text = "Working..."
+
+        Thread {
+            val result = LinkResolver.resolve(raw)
+            runOnUiThread {
+                lastResolved = result
+                val hopsText = if (result.chain.size > 1) "Chain: ${result.chain.size} hops" else "Direct"
+                resolveInfo.text = buildString {
+                    append("Final URL: ${result.finalUrl}\n")
+                    append("Static Base: ${result.staticBase}\n")
+                    append("Note: ${result.note} · $hopsText (tap to copy)")
+                }
+                urlInput.setText(result.finalUrl)
+                statusText.text = "Resolved ✅ (${result.note})"
+            }
+        }.start()
     }
 
     private fun handleInput(raw: String) {
@@ -310,10 +383,17 @@ class MainActivity : AppCompatActivity() {
                 1 -> {
                     val parts = drmKeyInput.text.toString().trim().split(":")
                     if (parts.size == 2 && parts[0].length >= 32 && parts[1].length >= 32) {
-                        val kid = Base64.encodeToString(hexToBytes(parts[0]), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
-                        val key = Base64.encodeToString(hexToBytes(parts[1]), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+                        val kid = Base64.encodeToString(
+                            hexToBytes(parts[0]),
+                            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+                        )
+                        val key = Base64.encodeToString(
+                            hexToBytes(parts[1]),
+                            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+                        )
                         val json = """{"keys":[{"kty":"oct","kid":"$kid","k":"$key"}],"type":"temporary"}"""
-                        val dataUri = "data:application/json;base64," + Base64.encodeToString(json.toByteArray(), Base64.NO_WRAP)
+                        val dataUri = "data:application/json;base64," +
+                                Base64.encodeToString(json.toByteArray(), Base64.NO_WRAP)
                         builder.setDrmConfiguration(
                             MediaItem.DrmConfiguration.Builder(C.CLEARKEY_UUID)
                                 .setLicenseUri(dataUri)
@@ -372,7 +452,7 @@ class MainActivity : AppCompatActivity() {
             val tv = TextView(this).apply {
                 text = "Playlist is empty"
                 setTextColor(Color.GRAY)
-                textSize = 14f
+                textSize = 13f
                 gravity = Gravity.CENTER
                 setPadding(0, 30, 0, 30)
             }
@@ -383,14 +463,14 @@ class MainActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(8, 12, 8, 12)
+                setPadding(8, 10, 8, 10)
                 setBackgroundColor(
                     if (item.url == currentUrl) Color.parseColor("#1B334D")
                     else Color.parseColor("#162230")
                 )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, 0, 8) }
+                ).apply { setMargins(0, 0, 0, 7) }
                 isClickable = true
                 setOnClickListener { playUrl(item.url) }
             }
@@ -399,19 +479,17 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val urlTv = TextView(this).apply {
+            info.addView(TextView(this).apply {
                 text = "${index + 1}. ${item.url}"
                 setTextColor(Color.WHITE)
-                textSize = 13f
+                textSize = 12f
                 maxLines = 2
-            }
-            val resTv = TextView(this).apply {
+            })
+            info.addView(TextView(this).apply {
                 text = "Resolution: ${item.res}"
                 setTextColor(Color.parseColor("#FFE066"))
-                textSize = 12f
-            }
-            info.addView(urlTv)
-            info.addView(resTv)
+                textSize = 11f
+            })
             row.addView(info)
 
             val delBtn = TextView(this).apply {
@@ -450,51 +528,12 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    private fun copyToClipboard(text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Hawez Tester", text))
+        Toast.makeText(this, "Copied ✅", Toast.LENGTH_SHORT).show()
+    }
+
     private fun exportPlaylist() {
         if (items.isEmpty()) {
-            statusText.text = "Playlist is empty"
-            return
-        }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_TITLE, "hawez_playlist.m3u")
-        }
-        startActivityForResult(intent, REQ_EXPORT)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_EXPORT && resultCode == Activity.RESULT_OK) {
-            val uri: Uri = data?.data ?: return
-            try {
-                val sb = StringBuilder("#EXTM3U\n")
-                items.forEachIndexed { i, it ->
-                    sb.append("#EXTINF:-1 tvg-id=\"ch${i + 1}\" tvg-name=\"Channel ${i + 1}\",Channel ${i + 1}\n")
-                    sb.append(it.url).append("\n")
-                }
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(sb.toString().toByteArray())
-                }
-                statusText.text = "Playlist downloaded successfully ✅"
-            } catch (e: Exception) {
-                statusText.text = "Download error: ${e.message}"
-            }
-        }
-    }
-
-    private fun hexToBytes(hex: String): ByteArray {
-        val clean = hex.trim().replace(" ", "").replace("-", "")
-        return clean.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-    }
-
-    override fun onDestroy() {
-        player.release()
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val REQ_EXPORT = 1001
-    }
-}
+  
