@@ -3,6 +3,7 @@ package com.hawez.tester
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -69,6 +70,17 @@ class MainActivity : AppCompatActivity() {
         }
         playerFrame.addView(playerView)
 
+        // Logo H watermark top-left
+        val hWatermark = ImageView(this).apply {
+            setImageResource(R.drawable.hawez_h)
+            alpha = 0.88f
+            layoutParams = FrameLayout.LayoutParams(72, 72, Gravity.TOP or Gravity.START).apply {
+                setMargins(14, 14, 14, 14)
+            }
+        }
+        playerFrame.addView(hWatermark)
+
+        // Resolution badge top-right
         resBadge = TextView(this).apply {
             text = "—"
             setTextColor(Color.WHITE)
