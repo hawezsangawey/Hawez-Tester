@@ -3,7 +3,6 @@ package com.hawez.tester
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -55,7 +54,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(28, 24, 28, 24)
         }
 
-        // 1. Player (16:9)
+        // 1. Player Area
         val playerFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 520
@@ -70,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         }
         playerFrame.addView(playerView)
 
-        // Logo H watermark top-left
+        // H Logo Watermark (top-left)
         val hWatermark = ImageView(this).apply {
             setImageResource(R.drawable.hawez_h)
             alpha = 0.88f
@@ -80,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
         playerFrame.addView(hWatermark)
 
-        // Resolution badge top-right
+        // Resolution Badge (top-right)
         resBadge = TextView(this).apply {
             text = "—"
             setTextColor(Color.WHITE)
@@ -104,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(statusText)
 
-        // 2. URL input
+        // 2. URL Input
         urlInput = EditText(this).apply {
             hint = "https://... (m3u8 / ts / mpd) or #EXTM3U"
             setHintTextColor(Color.GRAY)
@@ -114,7 +113,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(urlInput)
 
-        // 3. DRM options
+        // 3. DRM Options
         drmType = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
@@ -146,7 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(licInput)
 
-        // 4. Play & Add button
+        // 4. Play & Add Button
         val playBtn = Button(this).apply {
             text = "▶ Play & Add to Playlist"
             textSize = 15f
@@ -161,7 +160,7 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, 12, 0, 12) })
 
-        // 5. Playlist
+        // 5. Playlist Title
         val listTitle = TextView(this).apply {
             text = "Playlist (tap to play, ✕ to remove)"
             setTextColor(Color.parseColor("#9FB3C8"))
@@ -183,7 +182,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(listBox)
         root.addView(scroll)
 
-        // 6. Bottom buttons (Download + Clear)
+        // 6. Bottom Buttons
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 12, 0, 0)
@@ -216,7 +215,7 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(root)
 
-        // 7. ExoPlayer setup
+        // 7. ExoPlayer Setup
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("Mozilla/5.0")
